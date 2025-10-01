@@ -13,10 +13,13 @@
   },
   "dependencies": {
     "@langchain/google-genai": "^0.1.12",
-    "@slack/bolt": "^3.18.0",
-    "dotenv": "^16.4.5"
+    "@slack/web-api": "^7.10.0",
+    "body-parser": "^2.2.0",
+    "dotenv": "^16.4.5",
+    "express": "^5.1.0"
   },
   "devDependencies": {
+    "@types/express": "^5.0.3",
     "@types/jest": "^29.5.0",
     "@types/node": "^20.11.0",
     "jest": "^29.7.0",

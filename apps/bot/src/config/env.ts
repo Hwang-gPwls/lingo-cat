@@ -7,10 +7,10 @@ config({ path: join(process.cwd(), '../../.env') });
 export interface EnvConfig {
   // Gemini API Configuration
   geminiApiKey: string;
-  
+
   // Slack Configuration
   slackBotToken: string;
-  slackAppToken: string;
+  slackSigningSecret: string;
   
   // Translation Configuration
   targetLangs: string[];
@@ -39,7 +39,7 @@ const validateRequiredEnvVar = (name: string, value: string | undefined): string
 export const envConfig: EnvConfig = {
   geminiApiKey: validateRequiredEnvVar('GEMINI_API_KEY', process.env.GEMINI_API_KEY),
   slackBotToken: validateRequiredEnvVar('SLACK_BOT_TOKEN', process.env.SLACK_BOT_TOKEN),
-  slackAppToken: validateRequiredEnvVar('SLACK_APP_TOKEN', process.env.SLACK_APP_TOKEN),
+  slackSigningSecret: validateRequiredEnvVar('SLACK_SIGNING_SECRET', process.env.SLACK_SIGNING_SECRET),
   targetLangs: parseTargetLangs(process.env.TARGET_LANGS || 'ko,ja'),
   threadMode: process.env.THREAD_MODE !== 'false',
   modelName: process.env.MODEL_NAME || 'gemini-2.0-flash-exp',

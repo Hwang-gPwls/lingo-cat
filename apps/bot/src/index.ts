@@ -1,5 +1,5 @@
-import { createSlackApp } from './app';
-import { startHealthServer } from './infra/http';
+import { createApp } from './app-express';
+import { startExpressServer } from './server';
 import { Logger } from './infra/metrics';
 import { envConfig } from './config/env';
 
@@ -16,19 +16,17 @@ async function bootstrap(): Promise<void> {
       modelName: envConfig.modelName
     });
 
-    // Start health check HTTP server
-    const httpServer = startHealthServer(envConfig.port);
-    
-    // Create and start Slack app
-    const slackApp = createSlackApp();
-    
-    Logger.info('Starting Slack Socket Mode connection...');
-    await slackApp.start();
-    
+    // Create Express app
+    const app = createApp();
+
+    // Start Express server
+    const httpServer = startExpressServer(app, envConfig.port);
+
     Logger.info('LingoCat is running!', {
       httpPort: envConfig.port,
-      socketMode: true,
-      status: 'ready'
+      mode: 'webhook',
+      status: 'ready',
+      endpoints: ['/healthz', '/slack/events', '/metrics']
     });
 
     // Graceful shutdown handling
@@ -36,10 +34,6 @@ async function bootstrap(): Promise<void> {
       Logger.info(`Received ${signal}, starting graceful shutdown...`);
       
       try {
-        // Stop Slack app
-        await slackApp.stop();
-        Logger.info('Slack app stopped');
-        
         // Close HTTP server
         httpServer.close(() => {
           Logger.info('HTTP server stopped');

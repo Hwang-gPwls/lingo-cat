@@ -108,7 +108,7 @@ const handleReadinessCheck = (req: http.IncomingMessage, res: http.ServerRespons
     const isReady = !!(
       envConfig.geminiApiKey &&
       envConfig.slackBotToken &&
-      envConfig.slackAppToken &&
+      envConfig.slackSigningSecret &&
       envConfig.targetLangs.length > 0
     );
 
