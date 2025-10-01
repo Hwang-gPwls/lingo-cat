@@ -42,7 +42,7 @@ export const envConfig: EnvConfig = {
   slackSigningSecret: validateRequiredEnvVar('SLACK_SIGNING_SECRET', process.env.SLACK_SIGNING_SECRET),
   targetLangs: parseTargetLangs(process.env.TARGET_LANGS || 'ko,ja'),
   threadMode: process.env.THREAD_MODE !== 'false',
-  modelName: process.env.MODEL_NAME || 'gemini-2.0-flash-exp',
+  modelName: process.env.MODEL_NAME || 'gemini-2.5-pro',
   genTimeoutMs: parseInt(process.env.GEN_TIMEOUT_MS || '8000', 10),
   retryMax: parseInt(process.env.RETRY_MAX || '2', 10),
   port: parseInt(process.env.PORT || '3000', 10),

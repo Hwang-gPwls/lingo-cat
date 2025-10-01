@@ -55,7 +55,7 @@ SLACK_APP_TOKEN=xapp-your-app-token
 # Translation Configuration
 TARGET_LANGS=en,ko,ja,zh,es,fr
 THREAD_MODE=true
-MODEL_NAME=gemini-1.5-flash
+MODEL_NAME=gemini-2.5-pro
 ```
 
 ### 4. Set up Slack App
@@ -160,7 +160,7 @@ kubectl apply -f k8s/hpa.yaml
 | `SLACK_APP_TOKEN` | Slack App-Level Token | Required |
 | `TARGET_LANGS` | Comma-separated language codes | `en,ko,ja` |
 | `THREAD_MODE` | Post translations in threads | `true` |
-| `MODEL_NAME` | Gemini model to use | `gemini-1.5-flash` |
+| `MODEL_NAME` | Gemini model to use | `gemini-2.5-pro` |
 | `GEN_TIMEOUT_MS` | Translation timeout in ms | `8000` |
 | `RETRY_MAX` | Maximum retry attempts | `2` |
 | `PORT` | HTTP server port for health checks | `3000` |
@@ -244,7 +244,7 @@ lingo-cat/
 
 ### High latency
 
-1. Consider switching to `gemini-1.5-pro` for better performance
+1. Consider switching to `gemini-2.5-pro` for better performance
 2. Reduce number of target languages
 3. Scale up pods using HPA
 4. Review metrics endpoint for bottlenecks
