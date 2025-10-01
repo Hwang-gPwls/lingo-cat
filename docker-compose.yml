@@ -1,0 +1,19 @@
+services:
+  kaia-bot:
+    build:
+      context: .
+      dockerfile: apps/bot/Dockerfile
+    image: kaia-server:latest
+    container_name: kaia-bot
+    env_file:
+      - .env
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:8000/healthz', (res) => process.exit(res.statusCode === 200 ? 0 : 1))"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    restart: unless-stopped
+

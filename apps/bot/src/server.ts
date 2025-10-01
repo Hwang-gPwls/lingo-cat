@@ -20,6 +20,17 @@ export const createExpressServer = (): Express => {
     });
   });
 
+  // Readiness endpoint
+  app.get('/readiness', (req: Request, res: Response) => {
+    // For now, readiness equals health. Extend with deeper checks if needed.
+    res.status(200).json({ status: 'ready' });
+  });
+
+  // Liveness endpoint
+  app.get('/liveness', (req: Request, res: Response) => {
+    res.status(200).json({ status: 'alive' });
+  });
+
   // Metrics endpoint (optional)
   app.get('/metrics', (req: Request, res: Response) => {
     // TODO: Implement Prometheus metrics if needed

@@ -18,6 +18,13 @@ export const verifySlackSignature = (
   res: Response,
   next: NextFunction
 ): void => {
+  // Skip signature verification for URL verification challenge
+  if (req.body && req.body.type === 'url_verification') {
+    Logger.debug('Skipping signature verification for url_verification challenge');
+    next();
+    return;
+  }
+
   const slackSignature = req.headers['x-slack-signature'] as string;
   const slackTimestamp = req.headers['x-slack-request-timestamp'] as string;
   const slackRequestId = req.headers['x-slack-retry-num'] as string;
