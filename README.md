@@ -1,5 +1,7 @@
 # 🐱 Kaia - Slack Real-time Translation Bot
 
+> **Language**: [English](README.md) | [한국어](README_KO.md)
+
 Kaia is a real-time translation bot for Slack that automatically detects and translates messages between Korean, Japanese, and English using Google's Gemini AI.
 
 ## Features
