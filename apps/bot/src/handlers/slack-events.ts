@@ -60,6 +60,18 @@ const processMessageEvent = async (event: any): Promise<void> => {
   const timer = createTimer();
 
   try {
+    // Log message structure for debugging (especially for messages with files)
+    if (event.files && event.files.length > 0) {
+      Logger.debug('Message with files detected', {
+        channel: event.channel,
+        ts: event.ts,
+        hasText: !!event.text,
+        textLength: event.text?.length || 0,
+        fileCount: event.files.length,
+        textPreview: event.text?.substring(0, 100),
+      });
+    }
+
     // Check if message should be processed
     const processResult = shouldProcessMessage(event);
 
@@ -68,6 +80,7 @@ const processMessageEvent = async (event: any): Promise<void> => {
         reason: processResult.reason,
         channel: processResult.channelId,
         ts: processResult.messageTs,
+        hasFiles: !!(event.files && event.files.length > 0),
       });
       return;
     }
@@ -94,7 +107,24 @@ const processMessageEvent = async (event: any): Promise<void> => {
       detectedLang: sourceLang,
     });
 
-    // Filter target languages based on source language
+    // For mixed language messages, unify to the dominant language and translate to other languages
+    // Step 1: Unify the text to the dominant (detected) language
+    Logger.debug('Unifying mixed language text', {
+      sourceLang,
+      text: event.text?.substring(0, 100),
+    });
+
+    const unifiedResult = await langChainTranslationService.translateText(
+      event.text,
+      sourceLang, // Unify to the detected dominant language
+      sourceLang
+    );
+
+    const textToTranslate = unifiedResult.success && unifiedResult.translatedText 
+      ? unifiedResult.translatedText 
+      : event.text;
+
+    // Step 2: Filter target languages based on source language
     let targetLangs: string[] = [];
     if (sourceLang === 'ko') {
       targetLangs = ['ja'];
@@ -114,15 +144,16 @@ const processMessageEvent = async (event: any): Promise<void> => {
       return;
     }
 
-    // Translate to target languages
+    // Step 3: Translate unified text to target languages
     Logger.debug('Starting translation', {
       sourceLang,
       targetLangs,
       targetCount: targetLangs.length,
+      isUnified: unifiedResult.success,
     });
 
     const translationResults = await langChainTranslationService.translateToMultiple(
-      event.text,
+      textToTranslate,
       targetLangs,
       sourceLang
     );
@@ -226,6 +257,17 @@ const processAppMentionEvent = async (event: any): Promise<void> => {
       return;
     }
 
+    // Unify mixed language text to dominant language first
+    const unifiedResult = await langChainTranslationService.translateText(
+      textToTranslate,
+      sourceLang,
+      sourceLang
+    );
+
+    const unifiedText = unifiedResult.success && unifiedResult.translatedText 
+      ? unifiedResult.translatedText 
+      : textToTranslate;
+
     let filteredTargets: string[] = [];
     if (sourceLang === 'ko') {
       filteredTargets = ['ja'];
@@ -248,7 +290,7 @@ const processAppMentionEvent = async (event: any): Promise<void> => {
     }
 
     const translationResults = await langChainTranslationService.translateToMultiple(
-      textToTranslate,
+      unifiedText,
       filteredTargets,
       sourceLang
     );
@@ -342,7 +384,10 @@ export const handleSlackEvents = async (req: Request, res: Response): Promise<vo
       res.status(200).json({ ok: true });
 
       // Process event asynchronously based on type
-      if (event.type === 'message' && !event.subtype) {
+      // Allow messages without subtype or with file_share subtype
+      const isRegularMessage = event.type === 'message' && (!event.subtype || event.subtype === 'file_share');
+      
+      if (isRegularMessage) {
         processMessageEvent(event).catch(error => {
           Logger.error('Failed to process message event', error as Error);
         });

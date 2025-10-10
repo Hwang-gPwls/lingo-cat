@@ -56,7 +56,8 @@ Language code:`;
   }
 
   /**
-   * Translate text using LangChain
+   * Translate text using LangChain (for mixed language texts)
+   * This handles texts where minority language parts need to be translated to the dominant language
    */
   async translateText(text: string, targetLang: string, sourceLang?: string): Promise<TranslationResult> {
     try {
@@ -64,19 +65,35 @@ Language code:`;
       const prompt = `You are a professional translator. Translate the following text ${sourceInfo} to ${targetLang}.
 
 CRITICAL REQUIREMENTS:
-1. You MUST translate the text to ${targetLang}. DO NOT return the original text unchanged.
-2. If translating to Korean (ko), use proper Korean grammar and vocabulary
-3. If translating to English (en), use natural English expressions
-4. Preserve any code blocks (\`\`\`) and inline code (\`) exactly as they are
-5. Keep all Slack mentions (<@U...>) unchanged
-6. Keep all emojis (:smile:, :wave:, etc.) unchanged  
-7. Maintain the original formatting including line breaks and paragraph structure
-8. Return ONLY the translated text without any additional commentary
-9. Technical terms like "API", "ID" can remain in English when translating to Korean
+1. This text contains MIXED LANGUAGES. Only translate the MINORITY language parts to ${targetLang}.
+2. Keep the parts that are already in ${targetLang} UNCHANGED.
+3. The goal is to unify the ENTIRE text into ${targetLang}, so only non-${targetLang} words/phrases should be translated.
+4. If translating to Korean (ko), use proper Korean grammar and vocabulary
+5. If translating to Japanese (ja), use proper Japanese grammar and kanji/hiragana
+6. If translating to English (en), use natural English expressions
+7. Preserve any code blocks (\`\`\`) and inline code (\`) exactly as they are
+8. Keep all Slack mentions (<@U...>) unchanged
+9. **CRITICAL**: Keep ALL Slack emojis in the format :emoji_name: EXACTLY as they are. Do NOT remove or translate emojis.
+   Examples: :smile:, :wave:, :고기_한_덩이:, :fire:, etc. must remain unchanged.
+10. Maintain the original formatting including line breaks and paragraph structure
+11. Return ONLY the translated text without any additional commentary
+12. Technical terms like "API", "ID" can remain in English when appropriate
+
+EXAMPLES:
+Example 1 (mixed Korean-Japanese):
+Input: "今回のプロジェクトでは韓国시장 진출을目標としています"
+Target: ja (Japanese is dominant)
+Output: "今回のプロジェクトでは韓国市場進出を目標としています"
+
+Example 2 (with emojis):
+Input: ":고기_한_덩이:\n일\n이\n삼"
+Target: ja
+Output: ":고기_한_덩이:\n一\n二\n三"
+(Emoji :고기_한_덩이: is preserved exactly, only Korean numbers translated to Japanese)
 
 Text to translate: "${text}"
 
-${targetLang} translation:`;
+Unified ${targetLang} text:`;
 
       const result = await this.model.invoke(prompt);
       const translatedText = result.content?.toString().trim() || '';

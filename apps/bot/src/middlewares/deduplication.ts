@@ -97,8 +97,9 @@ export const shouldIgnoreForBotLoop = (message: any): boolean => {
     return true;
   }
 
-  // Ignore system/automated messages
-  if (message.subtype && message.subtype !== 'message_changed') {
+  // Ignore system/automated messages but allow file_share messages
+  const allowedSubtypes = ['message_changed', 'file_share'];
+  if (message.subtype && !allowedSubtypes.includes(message.subtype)) {
     return true;
   }
 
@@ -143,10 +144,11 @@ export const shouldProcessMessage = (message: any): {
   }
 
   // Check for empty or whitespace-only text
+  // Files attached but no text - skip translation
   if (!message.text || message.text.trim().length === 0) {
     return {
       shouldProcess: false,
-      reason: 'Empty or whitespace-only message',
+      reason: 'Empty message or file-only message',
       channelId,
       messageTs
     };
