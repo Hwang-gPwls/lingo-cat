@@ -1,15 +1,15 @@
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
-  name: lingocat-hpa
-  namespace: default
+  name: kaia-server-hpa
+  namespace: kaia
   labels:
-    app: lingocat
+    app: kaia-server
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
     kind: Deployment
-    name: lingocat
+    name: kaia-server
   minReplicas: 1
   maxReplicas: 5
   metrics:

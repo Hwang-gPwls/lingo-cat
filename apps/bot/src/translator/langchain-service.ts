@@ -22,7 +22,13 @@ export class LangChainTranslationService {
    */
   async detectLanguage(text: string): Promise<string> {
     try {
-      const prompt = `Detect the language of the following text and return ONLY the ISO-639-1 language code (e.g., 'en', 'ko', 'ja', 'zh', 'es', 'fr'). If the language cannot be determined or is mixed, return 'und'.
+      const prompt = `Detect the PRIMARY language of the following text and return ONLY the ISO-639-1 language code (e.g., 'en', 'ko', 'ja').
+
+IMPORTANT RULES:
+1. If the text contains MULTIPLE languages, return the code for the FIRST or MOST DOMINANT language
+2. For example, if text starts with Korean and then has Japanese, return 'ko'
+3. If the text has mixed languages but one is clearly dominant (more characters), return that language
+4. ONLY return 'und' if the text is completely unreadable or has no recognizable language
 
 Text: "${text.substring(0, 500)}"
 

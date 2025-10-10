@@ -1,10 +1,10 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: lingocat
-  namespace: default
+  name: kaia-server
+  namespace: kaia
   labels:
-    app: lingocat
+    app: kaia-server
     version: v1.0.0
 spec:
   replicas: 1
@@ -15,15 +15,15 @@ spec:
       maxSurge: 1
   selector:
     matchLabels:
-      app: lingocat
+      app: kaia-server
   template:
     metadata:
       labels:
-        app: lingocat
+        app: kaia-server
         version: v1.0.0
       annotations:
         prometheus.io/scrape: "true"
-        prometheus.io/port: "3000"
+        prometheus.io/port: "8000"
         prometheus.io/path: "/metrics"
     spec:
       securityContext:
@@ -32,19 +32,19 @@ spec:
         runAsGroup: 1001
         fsGroup: 1001
       containers:
-        - name: lingocat
-          image: your-registry/lingocat:latest
+        - name: kaia-server
+          image: 992382778968.dkr.ecr.ap-northeast-2.amazonaws.com/kaia-server:latest
           imagePullPolicy: IfNotPresent
           
           # Environment variables from secret
           envFrom:
             - secretRef:
-                name: lingocat-env
+                name: kaia-server-env
           
           # Container ports
           ports:
             - name: http
-              containerPort: 3000
+              containerPort: 8000
               protocol: TCP
           
           # Resource limits and requests
@@ -120,10 +120,10 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: lingocat-service
-  namespace: default
+  name: kaia-server-service
+  namespace: kaia
   labels:
-    app: lingocat
+    app: kaia-server
 spec:
   type: ClusterIP
   ports:
@@ -132,4 +132,4 @@ spec:
       targetPort: http
       protocol: TCP
   selector:
-    app: lingocat
+    app: kaia-server
