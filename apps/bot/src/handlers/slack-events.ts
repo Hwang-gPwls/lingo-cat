@@ -2,10 +2,11 @@ import { Request, Response } from 'express';
 import { WebClient } from '@slack/web-api';
 import { envConfig } from '../config/env';
 import { Logger, createTimer, recordTranslationSuccess, recordTranslationFailure } from '../infra/metrics';
-import { langChainTranslationService } from '../translator/langchain-service';
+import { LangChainTranslationService } from '../translator/langchain-service';
 import { formatTranslationResults } from '../translator/translate';
 import { splitLongMessage } from '../utils/text';
 import { shouldProcessMessage, markMessageProcessed } from '../middlewares/deduplication';
+import { getGeminiKeyForChannel } from '../config/client-keys';
 
 // Initialize Slack Web API client
 const slackClient = new WebClient(envConfig.slackBotToken);
@@ -88,9 +89,13 @@ const processMessageEvent = async (event: any): Promise<void> => {
     // Mark as processed early to prevent race conditions
     markMessageProcessed(processResult.channelId, processResult.messageTs);
 
+    // Get API key for this channel
+    const apiKey = await getGeminiKeyForChannel(event.channel);
+    const translationService = LangChainTranslationService.withApiKey(apiKey);
+
     // Detect language
     Logger.debug('Starting language detection', { text: event.text?.substring(0, 50) });
-    const sourceLang = await langChainTranslationService.detectLanguage(event.text);
+    const sourceLang = await translationService.detectLanguage(event.text);
 
     if (sourceLang === 'und') {
       Logger.warn('Language detection failed', {
@@ -107,24 +112,7 @@ const processMessageEvent = async (event: any): Promise<void> => {
       detectedLang: sourceLang,
     });
 
-    // For mixed language messages, unify to the dominant language and translate to other languages
-    // Step 1: Unify the text to the dominant (detected) language
-    Logger.debug('Unifying mixed language text', {
-      sourceLang,
-      text: event.text?.substring(0, 100),
-    });
-
-    const unifiedResult = await langChainTranslationService.translateText(
-      event.text,
-      sourceLang, // Unify to the detected dominant language
-      sourceLang
-    );
-
-    const textToTranslate = unifiedResult.success && unifiedResult.translatedText 
-      ? unifiedResult.translatedText 
-      : event.text;
-
-    // Step 2: Filter target languages based on source language
+    // Filter target languages based on source language
     let targetLangs: string[] = [];
     if (sourceLang === 'ko') {
       targetLangs = ['ja'];
@@ -144,16 +132,15 @@ const processMessageEvent = async (event: any): Promise<void> => {
       return;
     }
 
-    // Step 3: Translate unified text to target languages
+    // Translate to target languages
     Logger.debug('Starting translation', {
       sourceLang,
       targetLangs,
       targetCount: targetLangs.length,
-      isUnified: unifiedResult.success,
     });
 
-    const translationResults = await langChainTranslationService.translateToMultiple(
-      textToTranslate,
+    const translationResults = await translationService.translateToMultiple(
+      event.text,
       targetLangs,
       sourceLang
     );
@@ -245,8 +232,12 @@ const processAppMentionEvent = async (event: any): Promise<void> => {
       return;
     }
 
+    // Get API key for this channel
+    const apiKey = await getGeminiKeyForChannel(event.channel);
+    const translationService = LangChainTranslationService.withApiKey(apiKey);
+
     // Detect and translate
-    const sourceLang = await langChainTranslationService.detectLanguage(textToTranslate);
+    const sourceLang = await translationService.detectLanguage(textToTranslate);
 
     if (sourceLang === 'und') {
       await slackClient.chat.postMessage({
@@ -256,17 +247,6 @@ const processAppMentionEvent = async (event: any): Promise<void> => {
       });
       return;
     }
-
-    // Unify mixed language text to dominant language first
-    const unifiedResult = await langChainTranslationService.translateText(
-      textToTranslate,
-      sourceLang,
-      sourceLang
-    );
-
-    const unifiedText = unifiedResult.success && unifiedResult.translatedText 
-      ? unifiedResult.translatedText 
-      : textToTranslate;
 
     let filteredTargets: string[] = [];
     if (sourceLang === 'ko') {
@@ -289,8 +269,8 @@ const processAppMentionEvent = async (event: any): Promise<void> => {
       return;
     }
 
-    const translationResults = await langChainTranslationService.translateToMultiple(
-      unifiedText,
+    const translationResults = await translationService.translateToMultiple(
+      textToTranslate,
       filteredTargets,
       sourceLang
     );

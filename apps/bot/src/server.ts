@@ -1,9 +1,9 @@
 import express, { Express, Request, Response } from 'express';
 import bodyParser from 'body-parser';
-import { envConfig } from './config/env';
 import { Logger } from './infra/metrics';
 import { verifySlackSignature, captureRawBody, SlackRequest } from './middlewares/slack-verification';
 import { handleSlackEvents } from './handlers/slack-events';
+import { handleSlashCommand } from './handlers/slash-commands';
 
 /**
  * Create and configure Express server
@@ -58,6 +58,13 @@ export const createExpressServer = (): Express => {
     handleSlackEvents
   );
 
+  // Slack slash command endpoint
+  app.post(
+    '/slack/commands',
+    bodyParser.urlencoded({ extended: true }),
+    handleSlashCommand
+  );
+
   // 404 handler
   app.use((req: Request, res: Response) => {
     res.status(404).json({ error: 'Not Found' });
@@ -70,7 +77,7 @@ export const createExpressServer = (): Express => {
   });
 
   Logger.info('Express server configured', {
-    endpoints: ['/healthz', '/metrics', '/slack/events'],
+    endpoints: ['/healthz', '/metrics', '/slack/events', '/slack/commands'],
   });
 
   return app;

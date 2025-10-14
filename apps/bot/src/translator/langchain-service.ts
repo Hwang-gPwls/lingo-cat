@@ -8,13 +8,36 @@ import type { TranslationResult } from './translate';
  */
 export class LangChainTranslationService {
   private model: ChatGoogleGenerativeAI;
+  private apiKey: string;
 
-  constructor() {
+  constructor(apiKey?: string) {
+    this.apiKey = apiKey || envConfig.geminiApiKey;
     this.model = new ChatGoogleGenerativeAI({
       modelName: envConfig.modelName,
-      apiKey: envConfig.geminiApiKey,
+      apiKey: this.apiKey,
       maxRetries: envConfig.retryMax,
     });
+  }
+
+  /**
+   * Update API key (useful for switching between client keys)
+   */
+  updateApiKey(apiKey: string): void {
+    if (this.apiKey !== apiKey) {
+      this.apiKey = apiKey;
+      this.model = new ChatGoogleGenerativeAI({
+        modelName: envConfig.modelName,
+        apiKey: this.apiKey,
+        maxRetries: envConfig.retryMax,
+      });
+    }
+  }
+
+  /**
+   * Create a new instance with a specific API key
+   */
+  static withApiKey(apiKey: string): LangChainTranslationService {
+    return new LangChainTranslationService(apiKey);
   }
 
   /**
@@ -22,6 +45,35 @@ export class LangChainTranslationService {
    */
   async detectLanguage(text: string): Promise<string> {
     try {
+      // Heuristic: Prefer fast deterministic detection using script characters
+      const sample = (text || '').slice(0, 500);
+      const trimmed = sample.trimStart();
+      const firstChar = trimmed.charAt(0);
+      const hangulRegex = /[가-힣]/g; // Hangul syllables
+      const kanaRegex = /[\u3040-\u309F\u30A0-\u30FF]/g; // Hiragana + Katakana
+
+      const isFirstHangul = /[가-힣]/.test(firstChar);
+      const isFirstKana = /[\u3040-\u309F\u30A0-\u30FF]/.test(firstChar);
+
+      const hangulCount = (sample.match(hangulRegex) || []).length;
+      const kanaCount = (sample.match(kanaRegex) || []).length;
+
+      // Rule 1: If first non-space char clearly indicates a language, use it
+      if (isFirstHangul && hangulCount >= 1) {
+        return 'ko';
+      }
+      if (isFirstKana && kanaCount >= 1) {
+        return 'ja';
+      }
+
+      // Rule 2: Use dominant script counts with a small margin
+      if (hangulCount > kanaCount * 1.1 && hangulCount >= 2) {
+        return 'ko';
+      }
+      if (kanaCount > hangulCount * 1.1 && kanaCount >= 2) {
+        return 'ja';
+      }
+
       const prompt = `Detect the PRIMARY language of the following text and return ONLY the ISO-639-1 language code (e.g., 'en', 'ko', 'ja').
 
 IMPORTANT RULES:
@@ -56,8 +108,7 @@ Language code:`;
   }
 
   /**
-   * Translate text using LangChain (for mixed language texts)
-   * This handles texts where minority language parts need to be translated to the dominant language
+   * Translate text using LangChain
    */
   async translateText(text: string, targetLang: string, sourceLang?: string): Promise<TranslationResult> {
     try {
@@ -65,35 +116,50 @@ Language code:`;
       const prompt = `You are a professional translator. Translate the following text ${sourceInfo} to ${targetLang}.
 
 CRITICAL REQUIREMENTS:
-1. This text contains MIXED LANGUAGES. Only translate the MINORITY language parts to ${targetLang}.
-2. Keep the parts that are already in ${targetLang} UNCHANGED.
-3. The goal is to unify the ENTIRE text into ${targetLang}, so only non-${targetLang} words/phrases should be translated.
-4. If translating to Korean (ko), use proper Korean grammar and vocabulary
-5. If translating to Japanese (ja), use proper Japanese grammar and kanji/hiragana
-6. If translating to English (en), use natural English expressions
-7. Preserve any code blocks (\`\`\`) and inline code (\`) exactly as they are
-8. Keep all Slack mentions (<@U...>) unchanged
-9. **CRITICAL**: Keep ALL Slack emojis in the format :emoji_name: EXACTLY as they are. Do NOT remove or translate emojis.
-   Examples: :smile:, :wave:, :고기_한_덩이:, :fire:, etc. must remain unchanged.
-10. Maintain the original formatting including line breaks and paragraph structure
-11. Return ONLY the translated text without any additional commentary
-12. Technical terms like "API", "ID" can remain in English when appropriate
+1. **TRANSLATE EVERYTHING** - Convert the ENTIRE text to ${targetLang}, regardless of the original language mix.
+2. The text contains MIXED LANGUAGES - translate ALL words, phrases, and sentences to ${targetLang}.
+3. DO NOT keep any part in the original language. EVERY word must be in ${targetLang}.
+4. You MUST produce ${targetLang} output. DO NOT return the original text or partially translated text.
+5. If translating to Korean (ko), use proper Korean grammar and vocabulary
+6. If translating to Japanese (ja), use proper Japanese grammar and kanji/hiragana
+7. If translating to English (en), use natural English expressions
+8. Preserve any code blocks (\`\`\`) and inline code (\`) exactly as they are
+9. Keep all Slack mentions (<@U...>) unchanged
+10. **CRITICAL**: Keep ALL Slack emojis in the format :emoji_name: EXACTLY as they are. Do NOT remove or translate emojis.
+    Examples: :smile:, :wave:, :고기_한_덩이:, :fire:, etc. must remain unchanged.
+11. Maintain the original formatting including line breaks and paragraph structure
+12. Return ONLY the translated text without any additional commentary
+13. Technical terms like "API", "ID" can remain in English when appropriate
 
 EXAMPLES:
-Example 1 (mixed Korean-Japanese):
-Input: "今回のプロジェクトでは韓国시장 진출을目標としています"
-Target: ja (Japanese is dominant)
-Output: "今回のプロジェクトでは韓国市場進出を目標としています"
 
-Example 2 (with emojis):
+Example 1 (Short mixed text - Japanese to Korean):
+Input: "今回のプロジェクトでは韓国시장 진출を目標としています"
+Target: ko
+Output: "이번 프로젝트에서는 한국 시장 진출을 목표로 하고 있습니다"
+(ALL Japanese text converted to Korean)
+
+Example 2 (Long mixed text - Japanese to Korean):
+Input: "今回のプロジェクトでは韓国시장 진출を目標としています。特に20代から30代の顧客層に焦点を当て、彼らの需要와 선호도を詳細に分析しました"
+Target: ko
+Output: "이번 프로젝트에서는 한국 시장 진출을 목표로 하고 있습니다. 특히 20대부터 30대의 고객층에 초점을 맞추고 그들의 수요와 선호도를 상세히 분석했습니다"
+(ALL text converted to Korean - Japanese words AND Korean words both in final Korean)
+
+Example 3 (Korean to Japanese):
+Input: "오늘의 회의는 午後3時에 시작합니다"
+Target: ja
+Output: "今日の会議は午後3時に始まります"
+(ALL text converted to Japanese)
+
+Example 4 (With emojis):
 Input: ":고기_한_덩이:\n일\n이\n삼"
 Target: ja
 Output: ":고기_한_덩이:\n一\n二\n三"
-(Emoji :고기_한_덩이: is preserved exactly, only Korean numbers translated to Japanese)
+(Emoji preserved exactly)
 
 Text to translate: "${text}"
 
-Unified ${targetLang} text:`;
+Translated ${targetLang} text:`;
 
       const result = await this.model.invoke(prompt);
       const translatedText = result.content?.toString().trim() || '';
