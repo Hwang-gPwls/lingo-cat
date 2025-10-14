@@ -15,6 +15,18 @@ import {
 import { isValidClient, getAllowedClients } from '../config/client-keys';
 
 /**
+ * Format a Date object to YYYY-MM-DD HH:MM string
+ */
+const formatTimestamp = (date: Date): string => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  const hours = String(date.getHours()).padStart(2, '0');
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  return `${year}-${month}-${day} ${hours}:${minutes}`;
+};
+
+/**
  * Handle /kaia set-client <client> command
  */
 const handleSetClient = async (
@@ -65,13 +77,7 @@ const handleSetClient = async (
     };
   }
 
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  const hours = String(now.getHours()).padStart(2, '0');
-  const minutes = String(now.getMinutes()).padStart(2, '0');
-  const formattedDate = `${year}-${month}-${day} ${hours}:${minutes}`;
+  const formattedDate = formatTimestamp(new Date());
 
   return {
     response_type: 'in_channel',
@@ -96,13 +102,7 @@ const handleConfigShow = async (
     };
   }
 
-  const updateDate = new Date(config.updatedAt);
-  const year = updateDate.getFullYear();
-  const month = String(updateDate.getMonth() + 1).padStart(2, '0');
-  const day = String(updateDate.getDate()).padStart(2, '0');
-  const hours = String(updateDate.getHours()).padStart(2, '0');
-  const minutes = String(updateDate.getMinutes()).padStart(2, '0');
-  const formattedDate = `${year}-${month}-${day} ${hours}:${minutes}`;
+  const formattedDate = formatTimestamp(new Date(config.updatedAt));
 
   return {
     response_type: 'ephemeral',
@@ -136,13 +136,7 @@ const handleConfigReset = async (
     };
   }
 
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  const hours = String(now.getHours()).padStart(2, '0');
-  const minutes = String(now.getMinutes()).padStart(2, '0');
-  const formattedDate = `${year}-${month}-${day} ${hours}:${minutes}`;
+  const formattedDate = formatTimestamp(new Date());
 
   return {
     response_type: 'in_channel',
@@ -181,58 +175,82 @@ const handleHelp = (): SlashCommandResponse => {
 };
 
 /**
+ * Send a delayed response to Slack using response_url
+ */
+const sendDelayedResponse = async (
+  responseUrl: string,
+  response: SlashCommandResponse
+): Promise<void> => {
+  try {
+    const result = await fetch(responseUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(response),
+    });
+
+    if (!result.ok) {
+      throw new Error(`Failed to send delayed response: ${result.status}`);
+    }
+  } catch (error) {
+    Logger.error('Failed to send delayed response to Slack', error as Error);
+  }
+};
+
+/**
  * Main slash command handler
  */
 export const handleSlashCommand = async (req: Request, res: Response): Promise<void> => {
-  try {
-    const payload: SlashCommandPayload = req.body;
+  const payload: SlashCommandPayload = req.body;
 
-    Logger.info('Received slash command', {
-      command: payload.command,
-      text: payload.text,
-      channel: payload.channel_id,
-      user: payload.user_id,
-    });
+  Logger.info('Received slash command', {
+    command: payload.command,
+    text: payload.text,
+    channel: payload.channel_id,
+    user: payload.user_id,
+  });
 
-    // Acknowledge immediately
-    res.status(200);
+  // Acknowledge immediately to avoid Slack's 3-second timeout
+  res.status(200).send();
 
-    const text = payload.text.trim();
-    let response: SlashCommandResponse;
+  // Process command asynchronously and send delayed response
+  setImmediate(async () => {
+    try {
+      const text = payload.text.trim();
+      let response: SlashCommandResponse;
 
-    // Parse and route command
-    if (text.startsWith('set-client')) {
-      response = await handleSetClient(payload);
-    } else if (text === 'config show' || text === 'show') {
-      response = await handleConfigShow(payload);
-    } else if (text === 'config reset' || text === 'reset') {
-      response = await handleConfigReset(payload);
-    } else if (text === 'help' || text === '') {
-      response = handleHelp();
-    } else {
-      response = {
-        response_type: 'ephemeral',
-        text: `❌ 알 수 없는 명령어입니다: \`${text}\`\n도움말을 보려면 \`/kaia help\`를 입력하세요.`,
-      };
-    }
+      // Parse and route command
+      if (text.startsWith('set-client')) {
+        response = await handleSetClient(payload);
+      } else if (text === 'config show' || text === 'show') {
+        response = await handleConfigShow(payload);
+      } else if (text === 'config reset' || text === 'reset') {
+        response = await handleConfigReset(payload);
+      } else if (text === 'help' || text === '') {
+        response = handleHelp();
+      } else {
+        response = {
+          response_type: 'ephemeral',
+          text: `❌ 알 수 없는 명령어입니다: \`${text}\`\n도움말을 보려면 \`/kaia help\`를 입력하세요.`,
+        };
+      }
 
-    // Send response
-    res.json(response);
+      // Send delayed response using response_url
+      await sendDelayedResponse(payload.response_url, response);
 
-    Logger.info('Slash command processed', {
-      command: payload.command,
-      text: payload.text,
-      success: true,
-    });
-  } catch (error) {
-    Logger.error('Slash command handler error', error as Error);
-    
-    if (!res.headersSent) {
-      res.status(200).json({
+      Logger.info('Slash command processed', {
+        command: payload.command,
+        text: payload.text,
+        success: true,
+      });
+    } catch (error) {
+      Logger.error('Slash command handler error', error as Error);
+
+      // Send error message via response_url
+      await sendDelayedResponse(payload.response_url, {
         response_type: 'ephemeral',
         text: '⚠️ 명령어 처리 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.',
       });
     }
-  }
+  });
 };
 

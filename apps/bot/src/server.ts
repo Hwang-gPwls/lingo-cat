@@ -61,7 +61,11 @@ export const createExpressServer = (): Express => {
   // Slack slash command endpoint
   app.post(
     '/slack/commands',
-    bodyParser.urlencoded({ extended: true }),
+    bodyParser.urlencoded({
+      extended: true,
+      verify: captureRawBody as any,
+    }),
+    verifySlackSignature,
     handleSlashCommand
   );
 

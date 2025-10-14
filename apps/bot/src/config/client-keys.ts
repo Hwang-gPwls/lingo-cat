@@ -34,10 +34,9 @@ export const getGeminiKeyForChannel = async (channelId: string): Promise<string>
     const client = await getClientForChannel(channelId);
     const key = getGeminiKeyForClient(client);
     
-    Logger.debug('Retrieved API key for channel', { 
-      channelId, 
-      client,
-      hasKey: !!key 
+    Logger.debug('Retrieved API key for channel', {
+      channelId,
+      client
     });
     
     return key;

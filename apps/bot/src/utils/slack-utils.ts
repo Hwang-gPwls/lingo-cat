@@ -12,6 +12,16 @@ const slackClient = new WebClient(envConfig.slackBotToken);
 
 const CONFIG_MESSAGE_PREFIX = '[Kaia Config]';
 
+// Valid client names for validation
+const VALID_CLIENT_NAMES = new Set<string>(['PIVO', 'TOON']);
+
+/**
+ * Type guard to validate if a string is a valid ClientName
+ */
+const isValidClientName = (value: string): value is ClientName => {
+  return VALID_CLIENT_NAMES.has(value);
+};
+
 /**
  * Parse pinned configuration message
  */
@@ -27,7 +37,16 @@ const parseConfigMessage = (text: string): PinnedConfigData | null => {
     for (const line of lines) {
       const trimmed = line.trim();
       if (trimmed.startsWith('client=')) {
-        config.client = trimmed.replace('client=', '').trim() as ClientName;
+        const clientValue = trimmed.replace('client=', '').trim();
+        if (isValidClientName(clientValue)) {
+          config.client = clientValue;
+        } else {
+          Logger.warn('Invalid client name in pinned config', { 
+            clientValue, 
+            validClients: Array.from(VALID_CLIENT_NAMES) 
+          });
+          return null; // Invalid client name, reject the entire config
+        }
       } else if (trimmed.startsWith('targets=')) {
         config.targets = trimmed
           .replace('targets=', '')
